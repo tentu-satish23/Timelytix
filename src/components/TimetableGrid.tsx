@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type {
   DayOfWeek,
   Faculty,
+  RoomInfo,
   Substitution,
   TimetableEntry,
 } from '../types';
@@ -28,6 +29,8 @@ interface TimetableGridProps {
   timetable: TimetableEntry[];
   substitutions: Substitution[];
   faculty: Faculty[];
+  rooms?: RoomInfo[];
+  batchSizes?: Record<string, number>;
   viewerFacultyId?: string;
   title?: string;
 }
@@ -36,6 +39,8 @@ export function TimetableGrid({
   timetable,
   substitutions,
   faculty,
+  rooms = [],
+  batchSizes = {},
   viewerFacultyId,
   title = 'Weekly Academic Schedule',
 }: TimetableGridProps) {
@@ -111,6 +116,13 @@ export function TimetableGrid({
       }
     }
 
+    const roomMeta = rooms.find((r) => r.room_id === entry.room_id);
+    const batchHeadcount = batchSizes[entry.batch_id];
+    const overCapacity =
+      typeof roomMeta?.capacity === 'number' &&
+      typeof batchHeadcount === 'number' &&
+      batchHeadcount > roomMeta.capacity;
+
     return (
       <div
         key={entry.timetable_id}
@@ -119,12 +131,28 @@ export function TimetableGrid({
         <div className="font-semibold text-slate-900 leading-snug">
           {entry.subject}
         </div>
-        <div className="mt-1 flex items-center gap-1.5 text-[11px] text-slate-500 font-mono tabular-nums">
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-slate-500 font-mono tabular-nums">
           <Users className="w-3 h-3 text-slate-400 shrink-0" />
           <span>{entry.batch_id}</span>
           <span aria-hidden="true">·</span>
           <MapPin className="w-3 h-3 text-slate-400 shrink-0" />
           <span>{entry.room_id}</span>
+          {roomMeta && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span
+                className={
+                  overCapacity
+                    ? 'text-red-600 font-semibold'
+                    : 'text-slate-500'
+                }
+              >
+                {typeof batchHeadcount === 'number'
+                  ? `${batchHeadcount}/${roomMeta.capacity} cap`
+                  : `${roomMeta.capacity} cap`}
+              </span>
+            </>
+          )}
         </div>
 
         {!sub ? (

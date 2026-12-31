@@ -731,6 +731,8 @@ export function FacultyDashboard({
               timetable={state.Timetable}
               substitutions={state.Substitution}
               faculty={state.Faculty}
+              rooms={state.Rooms}
+              batchSizes={state.batchSizes}
               viewerFacultyId={faculty.faculty_id}
               title={`Weekly Timetable — ${faculty.name}`}
             />

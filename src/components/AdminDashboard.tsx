@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowRight,
   Bot,
+  Building2,
   CalendarDays,
   Check,
   CheckCircle2,
@@ -14,6 +15,7 @@ import {
   Mail,
   Menu,
   Pencil,
+  Plus,
   RotateCcw,
   Search,
   ShieldOff,
@@ -27,6 +29,7 @@ import type {
   EmailDeliveryResult,
   Faculty,
   LeaveRequest,
+  RoomType,
   Substitution,
   SystemStatePayload,
 } from '../types';
@@ -92,6 +95,16 @@ export function AdminDashboard({
   const [editingEmailId, setEditingEmailId] = useState<string | null>(null);
   const [editingEmailValue, setEditingEmailValue] = useState<string>('');
   const [savingEmail, setSavingEmail] = useState<boolean>(false);
+  const [editingRoomId, setEditingRoomId] = useState<string | null>(null);
+  const [editingRoomCapacity, setEditingRoomCapacity] = useState<string>('');
+  const [savingRoom, setSavingRoom] = useState<boolean>(false);
+  const [showAddRoom, setShowAddRoom] = useState<boolean>(false);
+  const [newRoomId, setNewRoomId] = useState<string>('');
+  const [newRoomType, setNewRoomType] = useState<RoomType>('Lecture Hall');
+  const [newRoomCapacity, setNewRoomCapacity] = useState<string>('65');
+  const [newRoomBuilding, setNewRoomBuilding] = useState<string>(
+    'CSD Department Block'
+  );
 
   // Reject inline state
   const [rejectingId, setRejectingId] = useState<string | null>(null);
@@ -538,6 +551,116 @@ export function AdminDashboard({
       }
     } finally {
       setResetting(false);
+    }
+  }
+
+  async function handleSaveRoomCapacity(roomId: string) {
+    const parsed = Number(editingRoomCapacity);
+    if (!Number.isInteger(parsed) || parsed < 10 || parsed > 500) {
+      setBanner({
+        type: 'error',
+        text: 'Room capacity must be a whole number between 10 and 500.',
+      });
+      return;
+    }
+    setSavingRoom(true);
+    try {
+      const res = await fetch(
+        `/api/admin/rooms/${encodeURIComponent(roomId)}`,
+        {
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${authToken}`,
+          },
+          body: JSON.stringify({ capacity: parsed }),
+        }
+      );
+      const data = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        state?: SystemStatePayload;
+      };
+      if (!res.ok || !data.ok || !data.state) {
+        setBanner({
+          type: 'error',
+          text: data.error ?? 'Failed to update room capacity.',
+        });
+        return;
+      }
+      onStateUpdate(data.state);
+      setEditingRoomId(null);
+      setBanner({
+        type: 'success',
+        text: `Updated seating capacity for ${roomId} to ${parsed} seats.`,
+      });
+    } catch {
+      setBanner({
+        type: 'error',
+        text: 'Network error updating room capacity.',
+      });
+    } finally {
+      setSavingRoom(false);
+    }
+  }
+
+  async function handleAddRoom(e: React.FormEvent) {
+    e.preventDefault();
+    const parsed = Number(newRoomCapacity);
+    if (!newRoomId.trim()) {
+      setBanner({ type: 'error', text: 'Enter a room or lab name/ID.' });
+      return;
+    }
+    if (!Number.isInteger(parsed) || parsed < 10 || parsed > 500) {
+      setBanner({
+        type: 'error',
+        text: 'Capacity must be a whole number between 10 and 500.',
+      });
+      return;
+    }
+    setSavingRoom(true);
+    try {
+      const res = await fetch('/api/admin/rooms', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${authToken}`,
+        },
+        body: JSON.stringify({
+          room_id: newRoomId.trim(),
+          name: newRoomId.trim(),
+          type: newRoomType,
+          capacity: parsed,
+          building: newRoomBuilding.trim(),
+        }),
+      });
+      const data = (await res.json()) as {
+        ok: boolean;
+        error?: string;
+        state?: SystemStatePayload;
+      };
+      if (!res.ok || !data.ok || !data.state) {
+        setBanner({
+          type: 'error',
+          text: data.error ?? 'Failed to add room or lab.',
+        });
+        return;
+      }
+      onStateUpdate(data.state);
+      setShowAddRoom(false);
+      setNewRoomId('');
+      setNewRoomCapacity('65');
+      setBanner({
+        type: 'success',
+        text: `Added ${newRoomId.trim()} (${newRoomType}, ${parsed} seats).`,
+      });
+    } catch {
+      setBanner({
+        type: 'error',
+        text: 'Network error adding room or lab.',
+      });
+    } finally {
+      setSavingRoom(false);
     }
   }
 
@@ -1744,12 +1867,205 @@ export function AdminDashboard({
           )}
 
           {activeTab === 'timetable' && (
-            <TimetableGrid
-              timetable={state.Timetable}
-              substitutions={state.Substitution}
-              faculty={state.Faculty}
-              title="Updated Department Timetable (CSD-1, CSD-2, CSD-3)"
-            />
+            <div className="space-y-6">
+              {/* Compact Room & Lab Capacity Overview & Editor */}
+              <section className="bg-white/95 backdrop-blur-sm border border-slate-200 rounded-lg p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <h2 className="text-sm sm:text-base font-semibold text-slate-900 flex items-center gap-2">
+                      <Building2 className="w-4 h-4 text-blue-700" />
+                      <span>Room &amp; Lab Capacities</span>
+                    </h2>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Batch enrollments: CSD-1 ({state.batchSizes['CSD-1'] ?? 64}) ·
+                      CSD-2 ({state.batchSizes['CSD-2'] ?? 62}) · CSD-3 (
+                      {state.batchSizes['CSD-3'] ?? 60})
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddRoom((v) => !v)}
+                    className="min-h-[38px] px-3 py-1.5 rounded-md border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 inline-flex items-center gap-1.5 self-start sm:self-auto"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{showAddRoom ? 'Close' : 'Add Room / Lab'}</span>
+                  </button>
+                </div>
+
+                {showAddRoom && (
+                  <form
+                    onSubmit={handleAddRoom}
+                    className="p-3.5 rounded-lg bg-slate-50 border border-slate-200 grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
+                  >
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Room / Lab ID
+                      </label>
+                      <input
+                        type="text"
+                        value={newRoomId}
+                        onChange={(e) => setNewRoomId(e.target.value)}
+                        placeholder="e.g. LH-303 or Cloud Lab"
+                        className="w-full h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Type
+                      </label>
+                      <select
+                        value={newRoomType}
+                        onChange={(e) =>
+                          setNewRoomType(e.target.value as RoomType)
+                        }
+                        className="w-full h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-md"
+                      >
+                        <option value="Lecture Hall">Lecture Hall</option>
+                        <option value="Lab">Lab</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Seating Capacity
+                      </label>
+                      <input
+                        type="number"
+                        min={10}
+                        max={500}
+                        value={newRoomCapacity}
+                        onChange={(e) => setNewRoomCapacity(e.target.value)}
+                        className="w-full h-9 px-2.5 text-xs font-mono bg-white border border-slate-300 rounded-md"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Location / Wing
+                      </label>
+                      <input
+                        type="text"
+                        value={newRoomBuilding}
+                        onChange={(e) => setNewRoomBuilding(e.target.value)}
+                        className="w-full h-9 px-2.5 text-xs bg-white border border-slate-300 rounded-md"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingRoom}
+                      className="h-9 px-3 rounded-md bg-blue-700 hover:bg-blue-800 disabled:opacity-50 text-white text-xs font-medium"
+                    >
+                      {savingRoom ? 'Saving...' : 'Save Room'}
+                    </button>
+                  </form>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                  {state.Rooms.map((room) => {
+                    const sessionsInRoom = state.Timetable.filter(
+                      (t) => t.room_id === room.room_id
+                    );
+                    const maxAssignedBatch = sessionsInRoom.reduce(
+                      (max, t) =>
+                        Math.max(max, state.batchSizes[t.batch_id] ?? 0),
+                      0
+                    );
+                    const isOverCap =
+                      maxAssignedBatch > 0 && maxAssignedBatch > room.capacity;
+                    const isEditing = editingRoomId === room.room_id;
+
+                    return (
+                      <div
+                        key={room.room_id}
+                        className={`rounded-lg border p-3 text-xs space-y-2 ${
+                          isOverCap
+                            ? 'bg-red-50/70 border-red-200'
+                            : 'bg-slate-50/70 border-slate-200'
+                        }`}
+                      >
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <div className="font-semibold text-slate-900">
+                              {room.room_id}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {room.type}
+                            </div>
+                          </div>
+                          {!isEditing && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingRoomId(room.room_id);
+                                setEditingRoomCapacity(String(room.capacity));
+                              }}
+                              aria-label={`Edit ${room.room_id} capacity`}
+                              className="p-1 rounded text-slate-400 hover:text-blue-700 hover:bg-white"
+                            >
+                              <Pencil className="w-3.5 h-3.5" />
+                            </button>
+                          )}
+                        </div>
+
+                        {isEditing ? (
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              min={10}
+                              max={500}
+                              value={editingRoomCapacity}
+                              onChange={(e) =>
+                                setEditingRoomCapacity(e.target.value)
+                              }
+                              className="w-20 h-8 px-2 text-xs font-mono bg-white border border-slate-300 rounded"
+                            />
+                            <button
+                              type="button"
+                              disabled={savingRoom}
+                              onClick={() =>
+                                handleSaveRoomCapacity(room.room_id)
+                              }
+                              className="h-8 px-2.5 rounded bg-blue-700 text-white text-[11px] font-medium"
+                            >
+                              Save
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setEditingRoomId(null)}
+                              className="h-8 px-2 rounded border border-slate-200 bg-white text-slate-600 text-[11px]"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="flex items-baseline justify-between gap-2 pt-1 border-t border-slate-200/80 tabular-nums">
+                            <span className="font-mono font-semibold text-slate-900">
+                              {room.capacity} seats
+                            </span>
+                            <span
+                              className={`text-[11px] ${
+                                isOverCap
+                                  ? 'text-red-700 font-semibold'
+                                  : 'text-slate-500'
+                              }`}
+                            >
+                              {sessionsInRoom.length} hrs/wk
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </section>
+
+              <TimetableGrid
+                timetable={state.Timetable}
+                substitutions={state.Substitution}
+                faculty={state.Faculty}
+                rooms={state.Rooms}
+                batchSizes={state.batchSizes}
+                title="Updated Department Timetable (CSD-1, CSD-2, CSD-3)"
+              />
+            </div>
           )}
 
           {activeTab === 'substitutions' && (

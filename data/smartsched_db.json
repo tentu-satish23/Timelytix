@@ -2341,5 +2341,47 @@
         "token_version": 2
       }
     }
+  },
+  "Rooms": [
+    {
+      "room_id": "LH-301",
+      "name": "Lecture Hall 301",
+      "type": "Lecture Hall",
+      "capacity": 72,
+      "building": "CSD Block · Floor 3"
+    },
+    {
+      "room_id": "LH-302",
+      "name": "Lecture Hall 302",
+      "type": "Lecture Hall",
+      "capacity": 72,
+      "building": "CSD Block · Floor 3"
+    },
+    {
+      "room_id": "Lab 1",
+      "name": "Computing Systems Lab 1",
+      "type": "Lab",
+      "capacity": 68,
+      "building": "CSD Lab Wing · Floor 2"
+    },
+    {
+      "room_id": "Lab 2",
+      "name": "Python & Data Lab 2",
+      "type": "Lab",
+      "capacity": 68,
+      "building": "CSD Lab Wing · Floor 2"
+    },
+    {
+      "room_id": "AI Lab",
+      "name": "AI & ML Research Lab",
+      "type": "Lab",
+      "capacity": 64,
+      "building": "Data Science Center"
+    }
+  ],
+  "batch_sizes": {
+    "CSD-1": 64,
+    "CSD-2": 62,
+    "CSD-3": 60
   }
 }

@@ -13,6 +13,8 @@ import type {
 } from '../src/types';
 import {
   DAYS_OF_WEEK,
+  DEFAULT_BATCH_SIZES,
+  DEFAULT_ROOMS,
   TIME_SLOTS,
   computeWeeklyWorkloads,
   loadDatabase,
@@ -72,7 +74,15 @@ const DOMAIN_MATRIX: Record<string, DomainRule> = {
   },
 };
 
-const ALL_ROOMS = ['Lab 1', 'Lab 2', 'AI Lab', 'LH-301', 'LH-302'];
+function isLabSession(entry: TimetableEntry): boolean {
+  const room = entry.room_id.toLowerCase();
+  const subject = entry.subject.toLowerCase();
+  return (
+    room.includes('lab') ||
+    subject.includes('lab') ||
+    subject.includes('python')
+  );
+}
 
 function parseDateToDay(dateStr: string): DayOfWeek | null {
   const parts = dateStr.split('-').map(Number);
@@ -322,6 +332,11 @@ function findAlternativeSlotsForUnresolved(
   workloads: Record<string, number>
 ): AlternativeSlotSuggestion[] {
   const suggestions: AlternativeSlotSuggestion[] = [];
+  const rooms = db.Rooms && db.Rooms.length > 0 ? db.Rooms : DEFAULT_ROOMS;
+  const batchSizes = db.batch_sizes ?? DEFAULT_BATCH_SIZES;
+  const requiredCapacity = batchSizes[entry.batch_id] ?? 60;
+  const needsLab = isLabSession(entry);
+
   for (const day of DAYS_OF_WEEK) {
     for (const slot of TIME_SLOTS) {
       if (day === entry.day && slot.start === entry.start_time) continue;
@@ -334,14 +349,21 @@ function findAlternativeSlotsForUnresolved(
       );
       if (batchBusy) continue;
 
-      const freeRoom = ALL_ROOMS.find(
+      const openRooms = rooms.filter(
         (room) =>
+          room.capacity >= requiredCapacity &&
           !db.Timetable.some(
             (t) =>
-              t.room_id === room && t.day === day && t.start_time === slot.start
+              t.room_id === room.room_id &&
+              t.day === day &&
+              t.start_time === slot.start
           )
       );
-      if (!freeRoom) continue;
+      const preferredRoom =
+        (needsLab
+          ? openRooms.find((r) => r.type === 'Lab')
+          : openRooms.find((r) => r.type === 'Lecture Hall')) ?? openRooms[0];
+      if (!preferredRoom) continue;
 
       // Find any qualified faculty (including original faculty on a non-leave day) who is free
       const qualifiedFree = db.Faculty.find((f) => {
@@ -362,7 +384,10 @@ function findAlternativeSlotsForUnresolved(
               t.start_time === slot.start
           );
         const load = workloads[f.faculty_id] ?? 0;
-        return isFree && (f.faculty_id === entry.faculty_id || load + 1 <= f.maximum_weekly_hours);
+        return (
+          isFree &&
+          (f.faculty_id === entry.faculty_id || load + 1 <= f.maximum_weekly_hours)
+        );
       });
 
       if (qualifiedFree) {
@@ -370,13 +395,13 @@ function findAlternativeSlotsForUnresolved(
           day,
           start_time: slot.start,
           end_time: slot.end,
-          room_id: freeRoom,
+          room_id: preferredRoom.room_id,
           suggested_faculty_id: qualifiedFree.faculty_id,
           suggested_faculty_name: qualifiedFree.name,
           reason:
             qualifiedFree.faculty_id === entry.faculty_id
-              ? `Reschedule ${entry.batch_id} with original faculty ${qualifiedFree.name} in ${freeRoom} where batch and room are open.`
-              : `Reschedule ${entry.batch_id} to ${day} ${slot.start}-${slot.end} with qualified faculty ${qualifiedFree.name} in ${freeRoom}.`,
+              ? `Reschedule ${entry.batch_id} (${requiredCapacity} students) with original faculty ${qualifiedFree.name} in ${preferredRoom.room_id} (${preferredRoom.capacity} seats).`
+              : `Reschedule ${entry.batch_id} (${requiredCapacity} students) to ${day} ${slot.start}-${slot.end} with ${qualifiedFree.name} in ${preferredRoom.room_id} (${preferredRoom.capacity} seats).`,
         });
         if (suggestions.length >= 3) return suggestions;
       }

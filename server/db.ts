@@ -5,6 +5,7 @@ import type {
   DayOfWeek,
   Faculty,
   FacultyAvailability,
+  RoomInfo,
   TimetableEntry,
 } from '../src/types';
 
@@ -27,6 +28,50 @@ export const DAYS_OF_WEEK: DayOfWeek[] = [
   'Friday',
   'Saturday',
 ];
+
+export const DEFAULT_ROOMS: RoomInfo[] = [
+  {
+    room_id: 'LH-301',
+    name: 'Lecture Hall 301',
+    type: 'Lecture Hall',
+    capacity: 72,
+    building: 'CSD Block · Floor 3',
+  },
+  {
+    room_id: 'LH-302',
+    name: 'Lecture Hall 302',
+    type: 'Lecture Hall',
+    capacity: 72,
+    building: 'CSD Block · Floor 3',
+  },
+  {
+    room_id: 'Lab 1',
+    name: 'Computing Systems Lab 1',
+    type: 'Lab',
+    capacity: 68,
+    building: 'CSD Lab Wing · Floor 2',
+  },
+  {
+    room_id: 'Lab 2',
+    name: 'Python & Data Lab 2',
+    type: 'Lab',
+    capacity: 68,
+    building: 'CSD Lab Wing · Floor 2',
+  },
+  {
+    room_id: 'AI Lab',
+    name: 'AI & ML Research Lab',
+    type: 'Lab',
+    capacity: 64,
+    building: 'Data Science Center',
+  },
+];
+
+export const DEFAULT_BATCH_SIZES: Record<string, number> = {
+  'CSD-1': 64,
+  'CSD-2': 62,
+  'CSD-3': 60,
+};
 
 const CURRENT_SEED_VERSION = 2;
 
@@ -473,6 +518,8 @@ export function createInitialSeed(): DatabaseSchema {
   return {
     seed_version: CURRENT_SEED_VERSION,
     Faculty,
+    Rooms: DEFAULT_ROOMS.map((r) => ({ ...r })),
+    batch_sizes: { ...DEFAULT_BATCH_SIZES },
     Leave_Requests: [
       {
         request_id: 'LR-2027-001',
@@ -642,6 +689,18 @@ export function loadDatabase(): DatabaseSchema {
     }
     fs.writeFileSync(DB_FILE, JSON.stringify(upgraded, null, 2), 'utf-8');
     return upgraded;
+  }
+  let dirty = false;
+  if (!Array.isArray(parsed.Rooms) || parsed.Rooms.length === 0) {
+    parsed.Rooms = DEFAULT_ROOMS.map((r) => ({ ...r }));
+    dirty = true;
+  }
+  if (!parsed.batch_sizes) {
+    parsed.batch_sizes = { ...DEFAULT_BATCH_SIZES };
+    dirty = true;
+  }
+  if (dirty) {
+    fs.writeFileSync(DB_FILE, JSON.stringify(parsed, null, 2), 'utf-8');
   }
   return parsed;
 }

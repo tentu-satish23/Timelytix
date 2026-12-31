@@ -69,6 +69,16 @@ export interface LeaveRequest {
   created_at: string;
 }
 
+export type RoomType = 'Lecture Hall' | 'Lab';
+
+export interface RoomInfo {
+  room_id: string;
+  name: string;
+  type: RoomType;
+  capacity: number;
+  building?: string;
+}
+
 export interface TimetableEntry {
   timetable_id: string;
   subject: string;
@@ -186,6 +196,8 @@ export interface DatabaseSchema {
   Faculty_Availability: FacultyAvailability[];
   Notifications: NotificationItem[];
   Activity_Logs: ActivityLog[];
+  Rooms?: RoomInfo[];
+  batch_sizes?: Record<string, number>;
   Auth?: AuthConfigStore;
 }
 
@@ -211,5 +223,7 @@ export interface SystemStatePayload {
   Faculty_Availability: FacultyAvailability[];
   Notifications: NotificationItem[];
   Activity_Logs: ActivityLog[];
+  Rooms: RoomInfo[];
+  batchSizes: Record<string, number>;
   facultyWorkloads: Record<string, number>;
 }

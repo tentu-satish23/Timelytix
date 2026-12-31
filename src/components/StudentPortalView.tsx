@@ -1,6 +1,6 @@
 import { ArrowLeft, Calendar, Clock, MapPin, User } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import type { DayOfWeek, TimetableEntry } from '../types';
+import type { DayOfWeek, RoomInfo, TimetableEntry } from '../types';
 
 interface PublicTimetableEntry extends TimetableEntry {
   faculty_name: string;
@@ -30,6 +30,8 @@ interface StudentPortalPayload {
   batches: string[];
   timetable: PublicTimetableEntry[];
   substitutions: PublicSubstitutionItem[];
+  rooms?: RoomInfo[];
+  batchSizes?: Record<string, number>;
 }
 
 interface StudentPortalViewProps {
@@ -100,6 +102,13 @@ export function StudentPortalView({
   const getActiveSub = (entry: PublicTimetableEntry) =>
     batchSubstitutions.find((s) => s.timetable_id === entry.timetable_id);
 
+  const getRoomCapacityLabel = (roomId: string) => {
+    const rm = data?.rooms?.find((r) => r.room_id === roomId);
+    return rm ? `${rm.room_id} · ${rm.capacity} seats` : roomId;
+  };
+
+  const activeBatchHeadcount = data?.batchSizes?.[selectedBatch];
+
   return (
     <div className="min-h-screen bg-[#060b1a] text-slate-100 flex flex-col">
       <header className="border-b border-white/10 bg-[#070d20]/95 px-4 sm:px-6 lg:px-10 h-16 flex items-center justify-between gap-6">
@@ -142,8 +151,11 @@ export function StudentPortalView({
               Live Batch Timetable &amp; Schedule Updates
             </h1>
             <p className="text-sm text-slate-400 mt-1">
-              Select your CSD batch to inspect weekly classes and confirmed
-              AI-assigned substitute faculty.
+              Select your CSD batch to inspect weekly classes, room &amp; lab
+              capacities, and AI-assigned substitute faculty
+              {typeof activeBatchHeadcount === 'number'
+                ? ` (${selectedBatch}: ${activeBatchHeadcount} students)`
+                : '.'}
             </p>
           </div>
 
@@ -245,7 +257,7 @@ export function StudentPortalView({
                       {entry && (
                         <span className="inline-flex items-center gap-1">
                           <MapPin className="w-3.5 h-3.5 text-violet-400" />
-                          {entry.room_id}
+                          {getRoomCapacityLabel(entry.room_id)}
                         </span>
                       )}
                     </div>
@@ -332,8 +344,8 @@ export function StudentPortalView({
                                   ? `${sub.substitute_faculty_name} (Sub)`
                                   : entry.faculty_name}
                               </div>
-                              <div className="text-[11px] font-mono text-slate-400 mt-0.5">
-                                {entry.room_id}
+                              <div className="text-[11px] font-mono text-slate-400 mt-0.5 tabular-nums">
+                                {getRoomCapacityLabel(entry.room_id)}
                               </div>
                             </div>
                           </td>

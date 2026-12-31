@@ -24,12 +24,14 @@ import {
   updateFacultyEmail,
 } from './server/auth';
 import {
+  DEFAULT_BATCH_SIZES,
+  DEFAULT_ROOMS,
   computeWeeklyWorkloads,
   loadDatabase,
   resetDatabase,
   saveDatabase,
 } from './server/db';
-import type { DatabaseSchema, SystemStatePayload } from './src/types';
+import type { DatabaseSchema, RoomType, SystemStatePayload } from './src/types';
 
 dotenv.config();
 
@@ -45,6 +47,9 @@ function buildScopedState(
   const sanitizedFaculty = sanitizeFacultyWithAccess(db);
   const facultyWorkloads = computeWeeklyWorkloads(db);
 
+  const rooms = db.Rooms ?? DEFAULT_ROOMS;
+  const batchSizes = db.batch_sizes ?? DEFAULT_BATCH_SIZES;
+
   if (auth.role === 'admin') {
     return {
       Faculty: sanitizedFaculty,
@@ -54,6 +59,8 @@ function buildScopedState(
       Faculty_Availability: db.Faculty_Availability,
       Notifications: db.Notifications,
       Activity_Logs: db.Activity_Logs,
+      Rooms: rooms,
+      batchSizes,
       facultyWorkloads,
     };
   }
@@ -74,6 +81,8 @@ function buildScopedState(
     ),
     Notifications: db.Notifications.filter((n) => n.recipient_id === fid),
     Activity_Logs: [],
+    Rooms: rooms,
+    batchSizes,
     facultyWorkloads,
   };
 }
@@ -117,7 +126,10 @@ app.get('/api/public/student-timetable', (_req, res) => {
     rescheduled_to: s.rescheduled_to,
   }));
 
-  res.json({ batches, timetable, substitutions });
+  const rooms = db.Rooms ?? DEFAULT_ROOMS;
+  const batchSizes = db.batch_sizes ?? DEFAULT_BATCH_SIZES;
+
+  res.json({ batches, timetable, substitutions, rooms, batchSizes });
 });
 
 // First-run Admin encryption key setup (locked once claimed or env key is set)
@@ -455,6 +467,123 @@ app.post(
     });
   }
 );
+
+// Admin: Update room or lab capacity / metadata
+app.put(
+  '/api/admin/rooms/:roomId',
+  requireAdmin,
+  (req: AuthenticatedRequest, res) => {
+    const roomId = decodeURIComponent(String(req.params.roomId ?? '')).trim();
+    const { capacity, type, building, name } = req.body as {
+      capacity?: number;
+      type?: RoomType;
+      building?: string;
+      name?: string;
+    };
+
+    const parsedCap = Number(capacity);
+    if (!Number.isInteger(parsedCap) || parsedCap < 10 || parsedCap > 500) {
+      res.status(400).json({
+        ok: false,
+        error: 'Capacity must be a whole number between 10 and 500 seats.',
+      });
+      return;
+    }
+
+    const db = loadDatabase();
+    if (!db.Rooms) {
+      db.Rooms = DEFAULT_ROOMS.map((r) => ({ ...r }));
+    }
+
+    const idx = db.Rooms.findIndex((r) => r.room_id === roomId);
+    if (idx === -1) {
+      res.status(404).json({ ok: false, error: `Room "${roomId}" not found.` });
+      return;
+    }
+
+    const prevCap = db.Rooms[idx].capacity;
+    db.Rooms[idx] = {
+      ...db.Rooms[idx],
+      capacity: parsedCap,
+      ...(type === 'Lecture Hall' || type === 'Lab' ? { type } : {}),
+      ...(typeof building === 'string' && building.trim()
+        ? { building: building.trim() }
+        : {}),
+      ...(typeof name === 'string' && name.trim() ? { name: name.trim() } : {}),
+    };
+
+    db.Activity_Logs.unshift({
+      log_id: `LOG-${Date.now().toString(36).toUpperCase()}`,
+      action: 'ROOM_CAPACITY_UPDATED',
+      description: `Admin updated ${roomId} (${db.Rooms[idx].type}) seating capacity from ${prevCap} to ${parsedCap}.`,
+      timestamp: new Date().toISOString(),
+    });
+
+    saveDatabase(db);
+    res.json({ ok: true, state: buildScopedState(db, req.auth!) });
+  }
+);
+
+// Admin: Add a new lecture hall or laboratory with capacity
+app.post('/api/admin/rooms', requireAdmin, (req: AuthenticatedRequest, res) => {
+  const { room_id, name, type, capacity, building } = req.body as {
+    room_id?: string;
+    name?: string;
+    type?: RoomType;
+    capacity?: number;
+    building?: string;
+  };
+
+  const cleanId = (room_id ?? '').trim();
+  const parsedCap = Number(capacity);
+  if (!cleanId || cleanId.length > 32) {
+    res.status(400).json({
+      ok: false,
+      error: 'Room or Lab ID is required (max 32 characters).',
+    });
+    return;
+  }
+  if (!Number.isInteger(parsedCap) || parsedCap < 10 || parsedCap > 500) {
+    res.status(400).json({
+      ok: false,
+      error: 'Capacity must be a whole number between 10 and 500 seats.',
+    });
+    return;
+  }
+  const cleanType: RoomType = type === 'Lab' ? 'Lab' : 'Lecture Hall';
+
+  const db = loadDatabase();
+  if (!db.Rooms) {
+    db.Rooms = DEFAULT_ROOMS.map((r) => ({ ...r }));
+  }
+  if (
+    db.Rooms.some((r) => r.room_id.toLowerCase() === cleanId.toLowerCase())
+  ) {
+    res.status(409).json({
+      ok: false,
+      error: `Room "${cleanId}" already exists.`,
+    });
+    return;
+  }
+
+  db.Rooms.push({
+    room_id: cleanId,
+    name: name?.trim() || cleanId,
+    type: cleanType,
+    capacity: parsedCap,
+    building: building?.trim() || 'CSD Department Block',
+  });
+
+  db.Activity_Logs.unshift({
+    log_id: `LOG-${Date.now().toString(36).toUpperCase()}`,
+    action: 'ROOM_ADDED',
+    description: `Admin added ${cleanId} (${cleanType}, ${parsedCap} seats).`,
+    timestamp: new Date().toISOString(),
+  });
+
+  saveDatabase(db);
+  res.json({ ok: true, state: buildScopedState(db, req.auth!) });
+});
 
 // Reset demo database back to initial seed state (Admin only, preserves Auth keys)
 app.post('/api/demo/reset', requireAdmin, (req: AuthenticatedRequest, res) => {
