@@ -1,0 +1,6 @@
+{
+  "name": "SmartSched AI",
+  "description": "Faculty Leave Management & Automatic Substitution System for ANITS Department of Computer Science and Data Science (CSD).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
